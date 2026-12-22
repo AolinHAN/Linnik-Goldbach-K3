@@ -12,17 +12,17 @@ $L$-functions (equation (1.5) of the paper, stated for every Dirichlet
 character of positive modulus, including imprimitive characters and modulus
 one) and enters as an explicit hypothesis of `Paper.TheoremOne`.
 
-Let $r_3^*(N)$ count the ordered five-tuples $(p,q,i,j,k)$ satisfying
+Let $r_{3}^{\ast}(N)$ count the ordered five-tuples $(p,q,i,j,k)$ satisfying
 $N=p+q+2^i+2^j+2^k$, where $p,q$ are distinct odd primes in
 $(N/(\log N)^{10},N]$ and $i,j,k$ are distinct integers in $[1,L]$ with
 $L=\lfloor\log_2(N/(\log N)^{20})\rfloor$. Assuming `Paper.GRH`, there exist
 a real constant $C>0$ and an integer $N_0\ge 1$ such that for every even
 integer $N\ge N_0$,
 
-$$
-r_3^*(N)>10^{-6}\frac{NL^3}{(\log N)^2},\qquad
-10^{-6}N\log N<r_3^*(N)\le CN\log N.
-$$
+```math
+r_{3}^{\ast}(N) \gt 10^{-6}\frac{NL^3}{(\log N)^2},\qquad
+10^{-6}N\log N \lt r_{3}^{\ast}(N) \le CN\log N.
+```
 
 ## Build and verification
 
