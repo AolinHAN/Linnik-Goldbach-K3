@@ -1,0 +1,2 @@
+mesh=512 rectangles=24384 gain>=28002170077/1000000000000
+pair_factor<3.415

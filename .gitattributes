@@ -1,0 +1,5 @@
+* text=auto eol=lf
+# Preserve the exact upstream bytes covered by vendor/upstream.sha256.
+vendor/** -text linguist-vendored
+K3/Data/*Data.lean linguist-generated
+cert/results/*.txt linguist-generated

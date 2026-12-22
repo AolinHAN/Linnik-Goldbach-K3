@@ -1,0 +1,715 @@
+--- a/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrAction.lean
++++ b/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrAction.lean
+@@ -1,4 +1,6 @@
+ import Conjectures.Goldbach.Lichtman2023MovingResidueTwf153over256.MrDefs
++
++/- Local change for Appendix A. Prove linearity before and after restricting to the fixed class. -/
+ 
+ /-!
+ Linearity for the shell. Adapted from the Window and HBLong sections of
+@@ -15,24 +17,32 @@
+ 
+ variable {H : ℕ} {x : Shell} {F G : Weight}
+ 
++theorem rawAction_sub (H : ℕ) (x : Shell) (F G : Weight) :
++    rawAction H x (F-G) = rawAction H x F - rawAction H x G := by
++  simp only [rawAction, centered, sub_apply, sub_mul, sum_sub_distrib, mul_sub]
++
++@[simp] theorem action_zero (H : ℕ) (x : Shell) : action H x 0 = 0 := by
++  simp [action, rawAction, centered, Wang2.Pack.keep]
++
+ theorem action_add (H : ℕ) (x : Shell) (F G : Weight) :
+     action H x (F+G) = action H x F + action H x G := by
+-  simp only [action, centered, add_apply, add_mul, sum_add_distrib, mul_add]
++  rw [action, action, action, BB.Blocks.keep_add]
++  simp only [rawAction, centered, add_apply, add_mul, sum_add_distrib, mul_add]
+ 
+ theorem action_sub (H : ℕ) (x : Shell) (F G : Weight) :
+     action H x (F-G) = action H x F - action H x G := by
+-  simp only [action, centered, sub_apply, sub_mul, sum_sub_distrib, mul_sub]
++  rw [action, action, action, BB.Blocks.keep_sub, rawAction_sub]
+ 
+ theorem action_sum {ι : Type*} (H : ℕ) (x : Shell) (S : Finset ι) (f : ι → Weight) :
+     action H x (∑ i ∈ S, f i) = ∑ i ∈ S, action H x (f i) := by
+   induction S using Finset.induction_on with
+-  | empty => simp [action, centered]
++  | empty => simp
+   | @insert i S hi ih => rw [sum_insert hi, sum_insert hi, action_add, ih]
+ 
+ theorem action_congr (h : ∀ n ∈ Ico 1 H, F n = G n) : action H x F = action H x G := by
+-  unfold action centered
++  unfold action rawAction centered
+   refine sum_congr rfl fun q _ => congrArg (x.lam q * ·) ?_
+-  exact sum_congr rfl fun n hn => by rw [h _ (mem_filter.mp hn).1]
++  exact sum_congr rfl fun n hn => by simp [Wang2.Pack.keep, h _ (mem_filter.mp hn).1]
+ 
+ theorem probe_add (H : ℕ) (x : Shell) (F G : Weight) :
+     probe H x (F+G) = probe H x F + probe H x G := by
+--- a/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrCellDefs.lean
++++ b/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrCellDefs.lean
+@@ -1,5 +1,7 @@
+ import Conjectures.Goldbach.Lichtman2023MovingResidueTwf153over256.MrDefs
+ import Conjectures.Goldbach.Lichtman2023MovingResidueTwf153over256.MrSpecDefs
++
++/- Local change for Appendix A. Pass the condition P to the medium estimate. -/
+ 
+ noncomputable section
+ open Goldbach.Dyadic2k.HighModulus Finset Filter FIGold
+@@ -16,9 +18,9 @@
+   short : Wang2.Pack.Unit x.W α
+   bound : ∀ n, |α n| ≤ Real.log H
+ 
+-def MediumBound (ε : ℝ) : Prop :=
++def MediumBound (ε : ℝ) (P : ℕ → Shell → Prop) : Prop :=
+   ∀ p : ℕ, ∃ u : ℕ, ∀ᶠ k : ℕ in atTop, let H := (2^k : ℕ)
+-    ∀ x : Shell, Site ε H x → ∀ (M N : ℕ) (B α : Weight),
++    ∀ x : Shell, Site ε H x → P H x → ∀ (M N : ℕ) (B α : Weight),
+       Rect H M N x B α → Budget 1 u H N α → |action H x (α * B)| ≤ save H p
+ 
+ abbrev Right := ℕ → ℕ → ℂ
+--- a/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrCenter.lean
++++ b/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrCenter.lean
+@@ -1,5 +1,8 @@
+ import Conjectures.Goldbach.Lichtman2023MovingResidueTwf153over256.MrPartDefs
+ import Conjectures.Goldbach.Lichtman2023MovingResidueTwf153over256.MrCenterOne
++
++/- Local change for Appendix A. Expose the zero-frequency bound with a variance hypothesis
++only on the outer moduli occurring in the given band. -/
+ 
+ /-!
+ Smooth Gram expansion and the zero frequency on an arbitrary set of positive moduli.
+@@ -74,26 +77,14 @@
+   simp only [Nat.cast_one,mul_one,he,← r5_pairs_sub,Complex.sub_re] at ha
+   exact ha
+ 
+-private theorem bdh {H N Q R p : ℕ} {x : Shell} {S : Finset ℕ} {w : Rows}
+-    {α : ℕ → ℝ} (hs : Scale H N Q 1 R) (hw : Family H Q R x S w)
+-    (hα : Budget 1 p H N α) {r : ℕ} (hr : r ∈ r4Rs H R) :
++def BandVariance (H N Q R p : ℕ) (α : ℕ → ℝ) (S : Finset ℕ) : Prop :=
++  ∀ r ∈ r4Rs H R,
+     (∑ b ∈ S, hbClassVar b (Ioc N (2*N)) (hbMasked r (fun n => (α n:ℂ)))) ≤
+-      (N:ℝ)^2/(Real.log H)^r4ZeroBudget 1 p := by
+-  have hband (b : ℕ) (hb : b ∈ S) : Q ≤ b ∧ b ≤ 8*Q := by
+-    obtain ⟨hl,hu⟩ := mem_Ico.mp (hw.band b hb)
+-    exact ⟨hl,by omega⟩
+-  have hwidth : (Q:ℝ)*(H:ℝ)^(1/1000000:ℝ) ≤ N := by
+-    simpa only [r4ZeroE,ite_eq_left hs.smallE,mul_one] using hs.width
+-  obtain ⟨hp,_,hu⟩ := r4_zero_r_range hr
+-  refine le_trans ?_ (hα Q r hs.qpos hwidth hp (hu.trans hs.cap) S hband)
+-  refine sum_le_sum fun b hb => le_mul_of_one_le_left (r4_hb_variance_nonneg _ _ _) ?_
+-  have hbp := hs.qpos.trans_le (hband b hb).1
+-  have hcard : 1 ≤ b.divisors.card := card_pos.mpr ⟨1,Nat.one_mem_divisors.mpr hbp.ne'⟩
+-  exact one_le_pow₀ (by exact_mod_cast hcard)
++      (N:ℝ)^2/(Real.log H)^r4ZeroBudget 1 p
+ 
+ private theorem unweighted {H N Q R p : ℕ} {x : Shell} {S : Finset ℕ} {w : Rows}
+     {α : ℕ → ℝ} (hs : Scale H N Q 1 R) (hw : Family H Q R x S w)
+-    (hα : Budget 1 p H N α) :
++    (hα : BandVariance H N Q R p α S) :
+     (∑ b ∈ S, hbClassVar b (Ioc N (2*N))
+       (r4ZeroU H R (w b) (fun n => (α n:ℂ)) b 1 1)) ≤
+       4*(1+Real.log H)^r4ZeroLoss 1 * ((N:ℝ)^2/(Real.log H)^r4ZeroBudget 1 p) := by
+@@ -117,7 +108,7 @@
+     refine hc.trans (mul_le_mul_of_nonneg_right ?_
+       (sum_nonneg fun _ _ => r4_hb_variance_nonneg _ _ _))
+     simpa [C] using r4_lambda_mass (hw.lambda hb) hR hs.cap hd
+-  have h₂ (r : ℕ) (hr : r ∈ V) : (∑ b ∈ S, f r b) ≤ Z := bdh hs hw hα hr
++  have h₂ (r : ℕ) (hr : r ∈ V) : (∑ b ∈ S, f r b) ≤ Z := hα r hr
+   have hc : (V.card:ℝ) ≤ 2*(R:ℝ) := by
+     have hk := card_le_card (r4_zero_r_sub H R)
+     rw [Nat.card_Ioc,Nat.sub_zero] at hk
+@@ -133,7 +124,7 @@
+ 
+ theorem zero_le {H N Q R p : ℕ} {x : Shell} {S : Finset ℕ} {w : Rows}
+     {α : ℕ → ℝ} (hL : 2 ≤ Real.log H) (hs : Scale H N Q 1 R)
+-    (hw : Family H Q R x S w) (hα : Budget 1 p H N α) :
++    (hw : Family H Q R x S w) (hα : BandVariance H N Q R p α S) :
+     zero H N R α S w ≤ (N:ℝ)^2 / ((Q:ℝ)*(Real.log H)^p) := by
+   have hQ := hs.qpos
+   have hp : 0 < Real.log H := by linarith
+@@ -162,34 +153,5 @@
+ 
+ end Center
+ 
+-theorem smooth_of_parts {ε : ℝ} (hg : GoodBound ε) (hs : PartBound ε badSK)
+-    (hz : PartBound ε badZK) (hm : PartBound ε mixK) (hp : PartBound ε ppK) : SmoothBound ε := by
+-  intro p
+-  refine ⟨p+1, ?_⟩
+-  have ht : Tendsto (fun k : ℕ => (2:ℕ)^k) atTop atTop :=
+-    tendsto_pow_atTop_atTop_of_one_lt (by decide)
+-  have hlog := (Real.tendsto_log_atTop.comp tendsto_natCast_atTop_atTop).comp ht
+-  filter_upwards [hg (p+1), hs (p+1), hz (p+1), hm (p+1), hp (p+1),
+-    hlog.eventually_ge_atTop (mass+6)] with k h₁ h₂ h₃ h₄ h₅ hl
+-  dsimp only
+-  intro x hx M N B α hr hα Q R A K hq S w hw hsel
+-  have hL : mass + 6 ≤ Real.log ((2^k:ℕ):ℝ) := hl
+-  have hL₂ : 2 ≤ Real.log ((2^k:ℕ):ℝ) := by linarith only [mass_nonneg,hL]
+-  have h₀ := Center.zero_le hL₂ hq.scale hw hα
+-  have hzero : mass * M * Center.zero (2^k) N R α S w ≤
+-      mass * r4V0 (2^k) M N Q 1 (p+1) := by
+-    refine (mul_le_mul_of_nonneg_left h₀ (mul_nonneg mass_nonneg (Nat.cast_nonneg _))).trans_eq ?_
+-    unfold r4V0
+-    rw [Nat.cast_one,mul_one]
+-    ring
+-  have he := Center.expansion (N := N) hq.scale.qpos hw M α
+-  have hg' := h₁ x hx M N B α hr Q R A K hq S w hw hsel
+-  have hs' := (abs_le.mp (h₂ x hx M N B α hr Q R A K hq S w hw)).2
+-  have hz' := (abs_le.mp (h₃ x hx M N B α hr Q R A K hq S w hw)).1
+-  have hm' := (abs_le.mp (h₄ x hx M N B α hr Q R A K hq S w hw)).2
+-  have hp' := (abs_le.mp (h₅ x hx M N B α hr Q R A K hq S w hw)).2
+-  have hpay := r5_pay M N Q 1 p hL (by linarith only [hL₂])
+-  linarith only [he,hzero,hg',hs',hz',hm',hp',hpay]
+-
+ end MR
+ end
+--- a/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrDefs.lean
++++ b/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrDefs.lean
+@@ -1,4 +1,7 @@
+ import Conjectures.Goldbach.PortWangSieveSbbSameBandPairLowerPremise.HBTheta
++
++/- Local change for Appendix A. Restrict the action to one congruence class.
++Use a predicate P on the shells in place of a triply well-factorable input. -/
+ 
+ /-! A moving residue, its finite congruence representative and a separate unit gate. -/
+ noncomputable section
+@@ -7,16 +10,8 @@
+ open scoped Classical
+ namespace MR
+ 
+-def theta (ε : ℝ) := max 0.54 (0.59766 - ε)
+-
+ def Supported (R : ℝ) (f : ℕ → ℝ) : Prop :=
+   ∀ n : ℕ, |f n| ≤ 1 ∧ ((n = 0 ∨ R < (n : ℝ)) → f n = 0)
+-
+-def TWF (D : ℝ) (w : ℕ → ℝ) : Prop :=
+-  ∀ R S T : ℝ, 1 ≤ R → 1 ≤ S → 1 ≤ T → R * S * T = D →
+-    ∃ α β γ : ℕ → ℝ, Supported R α ∧ Supported S β ∧ Supported T γ ∧
+-      ∀ q : ℕ, 1 ≤ q → w q = ∑ r ∈ q.divisors, ∑ s ∈ (q / r).divisors,
+-        α r * β s * γ (q / (r * s))
+ 
+ structure Shell where
+   a : ℤ
+@@ -25,6 +20,8 @@
+   hi : ℕ
+   D : ℝ
+   lam : ℕ → ℝ
++  modulus : ℕ
++  residue : ℕ
+ 
+ def Shell.L (x : Shell) := x.a.natAbs
+ def Shell.W (x : Shell) := 2 * x.L
+@@ -43,11 +40,9 @@
+   rep : ∀ q : ℕ, 0 < q → q ≤ H^10 → (x.J : ℤ) ≡ x.a [ZMOD (q : ℤ)]
+   unit : ∀ q : ℕ, 0 < q → q ≤ H^10 → (x.J.Coprime q ↔ x.L.Coprime q)
+   level : 1 ≤ x.D
+-  total : x.D ≤ (H : ℝ) ^ theta ε
+   cap : x.D ≤ (H : ℝ) ^ (0.598 : ℝ)
+   le : x.D ≤ H
+   bound : Supported x.D x.lam
+-  twf : TWF x.D x.lam
+ 
+ def threshold (H : ℕ) := ⌊(H : ℝ) ^ (0.499 : ℝ)⌋₊
+ 
+@@ -57,8 +52,13 @@
+ def centered (H J q : ℕ) (F : Weight) : ℝ :=
+   ∑ n ∈ (Ico 1 H).filter Odd, F n * hbKernel J q n
+ 
++def rawAction (H : ℕ) (x : Shell) (F : Weight) : ℝ :=
++  ∑ q ∈ mods H x, x.lam q * centered H x.J q F
++
++def Shell.inClass (x : Shell) (n : ℕ) := n % x.modulus = x.residue % x.modulus
++
+ def action (H : ℕ) (x : Shell) (F : Weight) : ℝ :=
+-  ∑ q ∈ mods H x, x.lam q * centered H x.J q F
++  rawAction H x (Wang2.Pack.keep x.inClass F)
+ 
+ def probe (H : ℕ) (x : Shell) (F : Weight) : ℝ :=
+   action H x (BB.Blocks.cut x.lo x.hi F)
+@@ -71,29 +71,29 @@
+ def ShortRest (H : ℕ) (V : Weight) : Prop :=
+   ∀ v : ℕ, V v ≠ 0 → v ≤ high H → R6Up H v (100/1000)
+ 
+-def ShellBound (ε : ℝ) : Prop :=
++def ShellBound (ε : ℝ) (P : ℕ → Shell → Prop) : Prop :=
+   ∀ p : ℕ, ∀ᶠ k : ℕ in atTop, let H := (2^k : ℕ)
+-    ∀ x : Shell, Site ε H x →
++    ∀ x : Shell, Site ε H x → P H x →
+       |probe H x (clean x.W ArithmeticFunction.vonMangoldt)| ≤ save H p
+ 
+-def SingleBound (ε : ℝ) : Prop :=
++def SingleBound (ε : ℝ) (P : ℕ → Shell → Prop) : Prop :=
+   ∀ p : ℕ, ∀ᶠ k : ℕ in atTop, let H := (2^k : ℕ)
+-    ∀ x : Shell, Site ε H x →
++    ∀ x : Shell, Site ε H x → P H x →
+     ∀ A V : Weight, R3Increasing A → BB.Blocks.Tame H 5 4 V → Wang2.Pack.Unit x.W V →
+     Wang2.Pack.Capped H (125/1000) V → ∀ a b : ℕ,
+       |probe H x (BB.Blocks.smooth x.W a b A * V)| ≤ save H p
+ 
+-def WideBound (ε : ℝ) : Prop :=
++def WideBound (ε : ℝ) (P : ℕ → Shell → Prop) : Prop :=
+   ∀ p : ℕ, ∀ᶠ k : ℕ in atTop, let H := (2^k : ℕ)
+-    ∀ x : Shell, Site ε H x →
++    ∀ x : Shell, Site ε H x → P H x →
+     ∀ A B V : Weight, R3Increasing A → R3Increasing B →
+     BB.Blocks.Tame H 1 0 A → BB.Blocks.Tame H 1 0 B → BB.Blocks.Tame H 5 4 V →
+     Wang2.Pack.Unit x.W V → ShortRest H V →
+       |probe H x (big H x.W A * big H x.W B * V)| ≤ save H p
+ 
+-def MidBound (ε : ℝ) : Prop :=
++def MidBound (ε : ℝ) (P : ℕ → Shell → Prop) : Prop :=
+   ∀ p : ℕ, ∀ᶠ k : ℕ in atTop, let H := (2^k : ℕ)
+-    ∀ x : Shell, Site ε H x →
++    ∀ x : Shell, Site ε H x → P H x →
+     ∀ (i : BB.Blocks.Kind) (V : Weight), BB.Blocks.Tame H 5 4 V →
+       |probe H x (centralLeaf H x.W i * V)| ≤ save H p
+ 
+--- a/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrLongCore.lean
++++ b/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrLongCore.lean
+@@ -1,5 +1,8 @@
+ import Conjectures.Goldbach.Lichtman2023MovingResidueTwf153over256.MrMeshCore
+ import Conjectures.Goldbach.RoughSemiprimeJointTenth.SmoothBox
++
++/- Local change for Appendix A. Keep the rectangle estimates for arbitrary reduced targets.
++The sum over the moduli and the treatment of fixed classes are proved separately. -/
+ 
+ /-!
+ Adapted from Goldbach-Proofs contributors' modules
+@@ -125,8 +128,8 @@
+   exact (Tame.power s hv h₁ h₂).times (ht.of_le (abs_nonneg _) (hf v hm))
+ 
+ def Tractable (H : ℕ) (z : Shell) (F : Weight) : Prop :=
+-  ∀ q : ℕ, 0 < q → q ≤ H → z.J.Coprime q → R6Up H q 0.598 →
+-    R6Up H |centered H z.J q F| (401/1000)
++  ∀ J q : ℕ, 0 < q → q ≤ H → J.Coprime q → R6Up H q 0.598 →
++    R6Up H |centered H J q F| (401/1000)
+ 
+ lemma mod_size (h : Site ε H z) (hq : q ∈ mods H z) :
+     0 < q ∧ q ≤ H ∧ z.J.Coprime q ∧ R6Up H q 0.598 := by
+@@ -138,32 +141,6 @@
+   have hH : q ≤ H := Nat.cast_le.mp (hD.trans h.le)
+   have hpow : q ≤ H^10 := hH.trans (Nat.le_self_pow (by decide) _)
+   exact ⟨hpos,hH,(h.unit q hpos hpow).mpr hu.symm,by positivity,hD.trans h.cap⟩
+-
+-lemma tractable_cost [R6Large H] (h : Site ε H z) (ht : Tractable H z F) :
+-    R6Up H |action H z F| (999/1000) := by
+-  have hs : R6Up H (mods H z).card 0.598 := by
+-    exact mass_card fun q hq => ⟨(mod_size h hq).1, (mod_size h hq).2.2.2⟩
+-  unfold action
+-  refine R6Up.raise (sum_up (B := 401/1000) hs ?_) (by norm_num)
+-  intro q hq
+-  obtain ⟨hp,hh,hj,hc⟩ := mod_size h hq
+-  refine (ht q hp hh hj hc).of_le (abs_nonneg _) ?_
+-  rw [abs_mul]
+-  exact mul_le_of_le_one_left (abs_nonneg _) (h.bound q).1
+-
+-theorem saves (p : ℕ) :
+-    ∀ᶠ k : ℕ in atTop, let H := (2^k:ℕ)
+-      ∀ z : Shell, Site ε H z → ∀ F : Weight, Tractable H z F →
+-        |action H z F| ≤ save H p := by
+-  filter_upwards [dyadic.eventually r6_large,logs.eventually_ge_atTop 1,
+-    casting.eventually (abl_eventually_logPower_mul_le_rpow p (C:=1)
+-      (by norm_num) (η:=1/1000) (by norm_num))] with k hh hl hp H z h F ht
+-  have : R6Large H := hh
+-  have he : 0 < Real.log H := zero_lt_one.trans_le hl
+-  have hv : R6Up H (Real.log H ^ p) (1/1000) := ⟨by positivity, by simpa only [one_mul] using hp⟩
+-  exact (le_div_iff₀ (by positivity)).mpr
+-    ((((tractable_cost h ht).times hv).raise (b:=1) (by norm_num)).le.trans_eq
+-      (Real.rpow_one _))
+ 
+ lemma full_sum (hu : Wang2.Pack.Unit z.W X)
+     (hi : ∀ n, X n ≠ 0 → n < H) (q : ℕ) :
+@@ -182,13 +159,13 @@
+     (ha : R3Increasing A) (hv : Tame H 5 4 V) (hu : Wang2.Pack.Unit z.W V)
+     (hc : Wang2.Pack.Capped H (125/1000) V) (a b : ℕ) :
+     Tractable H z (cut z.lo z.hi (smooth z.W a b A * V)) := by
+-  intro q hq _ hj _
++  intro J q hq _ hj _
+   have ht : z.hi < H := by have := h.high; have := h.big; omega
+   have hi (n : ℕ) (hn : cut z.lo z.hi (smooth z.W a b A * V) n ≠ 0) : n < H :=
+     (mem_Ioc.mp (cut_mem hn).1).2.trans_lt ht
+   have hg : Wang2.Pack.Unit z.W (cut z.lo z.hi (smooth z.W a b A * V)) :=
+     unit_kept ((smooth_unit z.W a b A).times hu) _
+-  rw [full_sum hg hi,unroll_smooth ht.le]
++  rw [full_sum (z:={z with J:=J}) hg hi,unroll_smooth ht.le]
+   refine counted s hv (fun _ h => h) (fun v _ hn _ => hc v hn) ?_
+     (simple_charge s h) (by norm_num [r6ι])
+   intro v _
+@@ -279,10 +256,10 @@
+     (h₁ : high H ≤ a) (h₂ : high H ≤ c) (h₃ : b ≤ H)
+     (hQ : Q ≤ H) (ht : b*Q < H) (d P : ℕ) :
+     Tractable H z (smooth z.W a b A * cut P Q (smooth z.W c d B * V)) := by
+-  intro q hq hq' hL hcap
+-  rw [rect_sum hu h₃ hQ ht]
++  intro J q hq hq' hL hcap
++  erw [rect_sum (z:={z with J:=J}) (q:=q) hu h₃ hQ ht]
+   refine counted s hv (fun _ h => h) (fun v h' hn hf =>
+-    htail v hn (Nat.le_floor ((rect_left h₁ h₂ ht.le
++    htail v hn (Nat.le_floor ((rect_left (z:={z with J:=J}) h₁ h₂ ht.le
+       (mem_Ioc.mp h').1 hf).raise (b:=top) (by norm_num [top])).le)) ?_
+     (pair_charge s h hq hq' hcap) (by norm_num [r6ι])
+   exact fun v _ => double (gate_pos h) hq hL v _ _ _ _ h₃
+@@ -305,25 +282,5 @@
+ 
+ end Long
+ 
+-theorem single_saving (ε : ℝ) : SingleBound ε := by
+-  intro p
+-  filter_upwards [dyadic.eventually r6_large,r6_slow 1,Long.saves (ε := ε) p]
+-    with k hh hs he H z h A V ha hv hu hc a b
+-  have : R6Large H := hh
+-  exact he z h _ (Long.linear_term hs h ha hv hu hc a b)
+-
+-theorem wide_saving_of_sparse (ε : ℝ)
+-    (hsp : ∀ a : ℕ, ∀ᶠ k : ℕ in atTop, SparseAt k a) : WideBound ε := by
+-  intro p
+-  filter_upwards [dyadic.eventually r6_large,r6_slow 1,site_mesh p,
+-    Long.saves (ε := ε) (pay p),hsp (p+1)]
+-    with k hh hs hm he hp H z h A B V ha hb hx hy hv hu htail
+-  have : R6Large H := hh
+-  rw [← cut_full_congr]
+-  refine use_cells h hp hm (Or.inl rfl) (BB.Blocks.large_edge (by omega))
+-    ((hx.kept _).kept _) ((hy.kept _).kept _) hv ?_
+-  intro i
+-  exact he z h _ (Long.active_pair h hs ha hb hv hu htail _ i)
+-
+ end MR
+ end
+--- a/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrMedium.lean
++++ b/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrMedium.lean
+@@ -1,5 +1,7 @@
+ import Conjectures.Goldbach.Lichtman2023MovingResidueTwf153over256.MrMediumRect
+ import Conjectures.Goldbach.Lichtman2023MovingResidueTwf153over256.MrMesh
++
++/- Local change for Appendix A. Carry P through the smooth and rough factor split and use the restricted sparse-set bound. -/
+ 
+ /-!
+ Adapted from the Goldbach-Proofs contributors' HBMedium in
+@@ -20,6 +22,7 @@
+ open scoped Classical
+ 
+ namespace MR
++variable {P : ℕ → Shell → Prop}
+ namespace Mid
+ 
+ variable {ε : ℝ} {x : Shell} {H W i : ℕ} {V Y : Weight} {f g : ℕ → ℝ}
+@@ -78,14 +81,14 @@
+     (Nat.floor_le (by positivity : 0 ≤ (H:ℝ)^top))).trans
+     (r6_mono (show top ≤ 0.334 by norm_num [top]))
+ 
+-private theorem pair_saving (hgrh : DirichletGRH) (hmed : MediumBound ε)
++private theorem pair_saving (hgrh : DirichletGRH) (hmed : MediumBound ε P)
+     (a : ℕ) :
+     ∀ᶠ k : ℕ in atTop, let H := (2^k:ℕ)
+-      ∀ x : Shell, Site ε H x →
++      ∀ x : Shell, Site ε H x → P H x →
+       ∀ (f g : ℕ → ℝ) (V : Weight), R4Kind f → R4Kind g → Tame H 5 4 V →
+         |probe H x (cut (low H) (high H) (rough H x.W f * fine H x.W g) * V)| ≤ save H a := by
+   filter_upwards [action_short hgrh hmed (pay a), sparse (a+1), site_mesh a,
+-    dyadic.eventually r6_large] with k hs hsp hp hh H x h f g V hf hg hv
++    dyadic.eventually r6_large] with k hs hsp hp hh H x h hP f g V hf hg hv
+   have : R6Large H := hh
+   have hl : 1 ≤ Real.log H := by have : 64 ≤ Real.log H := hp.large;linarith
+   have hx := rough_tame hl hf x.W
+@@ -98,7 +101,7 @@
+   by_cases ha : Wang2.Pack.Active A
+   · by_cases hb : Wang2.Pack.Active B
+     · obtain ⟨hshort,hhi⟩ := medium_short hp hf ha hb
+-      exact hs x h _ _ _ _ hshort hhi hf (mesh_body h hp _ _ _ _ hy hv)
++      exact hs x h hP _ _ _ _ hshort hhi hf (mesh_body h hp _ _ _ _ hy hv)
+     rw [mul_comm A]
+     exact inactive hb
+   exact inactive ha
+@@ -155,15 +158,15 @@
+   have hn' : n ∈ Ioc 0 H := mem_Ioc.mpr ⟨(mem_Ico.mp hn).1,(mem_Ico.mp hn).2.le⟩
+   rw [cut_apply,cut_apply,((he.mul ht).2 n hn').2.2 hx]
+ 
+-private lemma restored_saving (hgrh : DirichletGRH) (hmed : MediumBound ε)
++private lemma restored_saving (hgrh : DirichletGRH) (hmed : MediumBound ε P)
+     (a : ℕ) :
+     ∀ᶠ k : ℕ in atTop, let H := (2^k:ℕ)
+-      ∀ x : Shell, Site ε H x → ∀ (i : Kind) (V : Weight), Tame H 5 4 V →
++      ∀ x : Shell, Site ε H x → P H x → ∀ (i : Kind) (V : Weight), Tame H 5 4 V →
+         |probe H x (r3Clean H (centralLeaf H x.W i)*V)| ≤ save H a := by
+   filter_upwards [pair_saving hgrh hmed (a+1),logs.eventually_ge_atTop 2]
+-    with k hs hl H x h i V hv
++    with k hs hl H x h hP i V hv
+   have hp (f g : ℕ → ℝ) (hf : R4Kind f) (hg : R4Kind g) :
+-      |probe H x (separated H x.W f g * V)| ≤ save H (a+1) := hs x h _ _ V hf hg hv
++      |probe H x (separated H x.W f g * V)| ≤ save H (a+1) := hs x h hP _ _ V hf hg hv
+   have hu : R4Kind r3U := Or.inl rfl
+   have hm : R4Kind r3Mu := Or.inr (Or.inl rfl)
+   have hg : R4Kind r3Log := Or.inr (Or.inr rfl)
+@@ -181,18 +184,18 @@
+ end Mid
+ 
+ open Mid in
+-theorem medium_leaf_saving {ε : ℝ} (hgrh : DirichletGRH) (h : MediumBound ε) : MidBound ε := by
++theorem medium_leaf_saving {ε : ℝ} (hgrh : DirichletGRH) (h : MediumBound ε P) : MidBound ε P := by
+   intro a
+   filter_upwards [restored_saving hgrh h (a+1),logs.eventually_ge_atTop 2,
+     sparse (a+1),dyadic.eventually (r3_rare_card (thinPower (a+1)))]
+-    with k hs hl hsp hc H x hx i V hv
++    with k hs hl hsp hc H x hx hP i V hv
+   have he : 2 ≤ Real.log H := hl
+   have h₁ : 1 ≤ Real.log H := by linarith
+   obtain ⟨hu,hw,hh⟩ := rare_near (x:=x) h₁ (central_tame h₁ x.W i) hv
+   have hm : |probe H x (centralLeaf H x.W i * V) -
+       probe H x (r3Clean H (centralLeaf H x.W i) * V)| ≤ save H (a+1) :=
+-    hsp hx hu hw _ hc hh
+-  have ht := hs x hx i V hv
++    on_support hsp hx hu hw _ hc hh
++  have ht := hs x hx hP i V hv
+   simpa only [H,sub_add_cancel] using
+     (abs_add_le _ _).trans ((add_le_add hm ht).trans (save_join he a))
+ 
+--- a/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrMediumRect.lean
++++ b/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrMediumRect.lean
+@@ -1,5 +1,8 @@
+ import Conjectures.Goldbach.Lichtman2023MovingResidueTwf153over256.MrCellDefs
+ import Conjectures.Goldbach.Lichtman2023MovingResidueTwf153over256.MrAction
++
++/- Local change for Appendix A. Thread P through the short-variable reduction.
++Expose the variance estimate for a single short interval. -/
+ 
+ /-!
+ Adapted from the Goldbach-Proofs contributors' HBMedium in
+@@ -18,6 +21,7 @@
+ open scoped Classical
+ 
+ namespace MR.Mid
++variable {P : ℕ → Shell → Prop}
+ 
+ variable {ε : ℝ} {x : Shell} {H L N Y u : ℕ} {A B : Weight} {g : ℕ → ℂ}
+ 
+@@ -71,7 +75,7 @@
+   · rw [he];exact hr.2.1.trans hx
+   · rw [he];exact hr.2.2.trans hx
+ 
+-private theorem budget (hgrh : DirichletGRH) (a : ℕ) :
++theorem budget (hgrh : DirichletGRH) (a : ℕ) :
+     ∀ᶠ k : ℕ in atTop, let H := (2^k:ℕ)
+       ∀ x : Shell, Site ε H x → ∀ (N : ℕ) (A : Weight) (f : ℕ → ℝ),
+         Short H x.W N A (r4RoughCoefficient H f) → R4Kind f → Budget 1 a H N A := by
+@@ -171,17 +175,16 @@
+   have he : A = 0 := by
+     ext n
+     exact not_not.mp (fun hn => h ⟨n,hn⟩)
+-  simpa only [he,zero_mul,action,centered,zero_apply,sum_const_zero,
+-    mul_zero,abs_zero] using BB.Blocks.save_nonneg H a
+-
+-theorem action_short (hgrh : DirichletGRH) (hmed : MediumBound ε) (a : ℕ) :
++  simpa only [he,zero_mul,action_zero,abs_zero] using BB.Blocks.save_nonneg H a
++
++theorem action_short (hgrh : DirichletGRH) (hmed : MediumBound ε P) (a : ℕ) :
+     ∀ᶠ k : ℕ in atTop, let H := (2^k:ℕ)
+-      ∀ x : Shell, Site ε H x → ∀ (N : ℕ) (A B : Weight) (f : ℕ → ℝ),
++      ∀ x : Shell, Site ε H x → P H x → ∀ (N : ℕ) (A B : Weight) (f : ℕ → ℝ),
+       Short H x.W N A (r4RoughCoefficient H f) → r6Log H N ≤ 0.334 →
+       R4Kind f → Body H H B A → |action H x (A*B)| ≤ save H a := by
+   obtain ⟨u,hu⟩ := hmed (a+2)
+   filter_upwards [hu,budget (ε:=ε) hgrh u,logs.eventually_ge_atTop 1000,Wang2.Pack.k_log,
+-    dyadic.eventually r6_large] with k hp hq hl hc hh H x h N A B f hs hn hf hb
++    dyadic.eventually r6_large] with k hp hq hl hc hh H x h hP N A B f hs hn hf hb
+   have : R6Large H := hh
+   have h₁ : 1000 ≤ Real.log H := hl
+   by_cases ha : Wang2.Pack.Active A
+@@ -195,7 +198,7 @@
+     by_cases hv' : Wang2.Pack.Active (Wang2.Pack.slice i B)
+     · obtain ⟨M,hm⟩ := make_rect h₁ hs hn (BB.Blocks.body_slice hb i)
+         (Wang2.Pack.slice_thin i B) ha hv'
+-      exact hp x h M N (Wang2.Pack.slice i B) A hm hbdh
++      exact hp x h hP M N (Wang2.Pack.slice i B) A hm hbdh
+     rw [mul_comm A]
+     exact inactive hv'
+   exact inactive ha
+--- a/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrMesh.lean
++++ b/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrMesh.lean
+@@ -1,5 +1,7 @@
+ import Conjectures.Goldbach.Lichtman2023MovingResidueTwf153over256.MrMeshCore
+ import Conjectures.Goldbach.Lichtman2023MovingResidueTwf153over256.MrTailMoment
++
++/- Local change for Appendix A. Use the unrestricted action for the sparse-set bound. -/
+ 
+ /-!
+ The proof follows the divisor estimates of R3Sparse and the kernel identity
+@@ -160,10 +162,10 @@
+ 
+ private theorem sum_exchange {F G : Weight} (H : ℕ) (x : Shell) (V : Finset ℕ)
+     (he : ∀ n ∈ Ico 1 H, n ∉ V → F n = G n) :
+-    action H x F - action H x G =
++    rawAction H x F - rawAction H x G =
+       ∑ n ∈ ((Ico 1 H).filter Odd).filter (· ∈ V), (F-G) n * K H x n := by
+-  rw [← action_sub]
+-  unfold action centered K
++  rw [← rawAction_sub]
++  unfold rawAction centered K
+   simp only [mul_sum]
+   rw [sum_comm]
+   symm
+@@ -183,7 +185,7 @@
+     {F G : Weight} (hF : Tame H 7 6 F) (hG : Tame H 7 6 G)
+     (V : Finset ℕ) (hv : (V.card:ℝ) ≤ save H (thinPower a))
+     (he : ∀ n ∈ Ico 1 H, n ∉ V → F n = G n) :
+-    |action H x F - action H x G| ≤ save H a := by
++    |rawAction H x F - rawAction H x G| ≤ save H a := by
+   let U := ((Ico 1 H).filter Odd).filter (· ∈ V)
+   have hu : U ⊆ Ico 1 H := (filter_subset _ _).trans (filter_subset _ _)
+   have hu' : U ⊆ Icc 1 (6*H) := fun n hn => by
+--- a/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrMeshCore.lean
++++ b/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrMeshCore.lean
+@@ -1,5 +1,7 @@
+ import Conjectures.Goldbach.Lichtman2023MovingResidueTwf153over256.MrAction
+ import Conjectures.Goldbach.Lichtman2023MovingResidueTwf153over256.MrTailDefs
++
++/- Local change for Appendix A. Apply sparse-set estimates to the class-restricted weights. -/
+ 
+ /-!
+ Adapted from the Window section of PortWangSieveSbbSameBandPairLowerPremise
+@@ -27,7 +29,16 @@
+     ∀ {F G : Weight}, Tame (2^k) 7 6 F → Tame (2^k) 7 6 G →
+     ∀ Z : Finset ℕ, (Z.card : ℝ) ≤ save (2^k) (thinPower a) →
+     (∀ n ∈ Ico 1 (2^k), n ∉ Z → F n = G n) →
+-    |action (2^k) x F - action (2^k) x G| ≤ save (2^k) a
++    |rawAction (2^k) x F - rawAction (2^k) x G| ≤ save (2^k) a
++
++theorem on_support {p : ℕ} (hs : SparseAt k p) (h : Site ε (2^k) x)
++    {F G : Weight} (hf : Tame (2^k) 7 6 F) (hg : Tame (2^k) 7 6 G)
++    (Z : Finset ℕ) (hz : (Z.card : ℝ) ≤ save (2^k) (thinPower p))
++    (eq : ∀ n ∈ Ico 1 (2^k), n ∉ Z → F n = G n) :
++    |action (2^k) x F - action (2^k) x G| ≤ save (2^k) p := by
++  apply hs h (hf.kept x.inClass) (hg.kept x.inClass) Z hz
++  intro n hn hne
++  simp [Wang2.Pack.keep, eq n hn hne]
+ 
+ theorem site_mesh (p : ℕ) : ∀ᶠ k : ℕ in atTop, Mesh (2^k) (meshFor p) :=
+   BB.Blocks.meshes _ (by unfold meshFor; omega)
+@@ -56,7 +67,7 @@
+   have h₂ : Tame H 7 6 z := BB.Blocks.tame_tiles hx hy hv
+   have hd : |probe H x (cut a b (X*Y)*V) - action H x z| ≤ save H (p+1) := by
+     have hH : 1 < H := lt_of_lt_of_le (by decide) h.big
+-    refine hs h h₁ h₂ (walls H W a b x.lo x.hi)
++    refine on_support hs h h₁ h₂ (walls H W a b x.lo x.hi)
+       (BB.Blocks.walls_card hp ha hb h.edges.1 h.edges.2) (fun n hn hn' => ?_)
+     exact (BB.Blocks.tiles_match hH hn hn').symm
+   have ht : |action H x z| ≤ save H (p+1) := by
+--- a/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrPrime.lean
++++ b/Conjectures/Goldbach/Lichtman2023MovingResidueTwf153over256/MrPrime.lean
+@@ -1,4 +1,6 @@
+ import Conjectures.Goldbach.Lichtman2023MovingResidueTwf153over256.MrAction
++
++/- Local change for Appendix A. Carry an arbitrary shell predicate P through the cubic identity. -/
+ 
+ /-!
+ Cubic Heath-Brown splitting for moving residues. Adapted from the HBPrime
+@@ -23,6 +25,7 @@
+ open scoped Classical
+ 
+ namespace MR
++variable {P : ℕ → Shell → Prop}
+ namespace HB
+ 
+ variable {ι : Type*} {s : Finset ι} {H W a : ℕ} {X : ι → Weight} {x : Shell} {ε : ℝ}
+@@ -43,7 +46,7 @@
+       exact_mod_cast (h₁.raise (b:=1) (by unfold bottom r6ι; linarith)).le.trans_eq (Real.rpow_one _)
+     have := h.low
+     omega
+-  simp [probe, he, action, centered]
++  simp [probe, he]
+ 
+ def Wide (H W : ℕ) (F : Weight) : Prop := ∃ A : Weight,
+   R3Increasing A ∧ Tame H 1 0 A ∧ F = big H W A
+@@ -181,19 +184,19 @@
+   rw [he, Fintype.prod_sum (fun i j => leaves H x.W (t i) j)]
+   simp only [probe, cut_sum, action_sum]
+ 
+-def Good (ε : ℝ) (F : ℕ → ℕ → Weight) : Prop :=
++def Good (ε : ℝ) (P : ℕ → Shell → Prop) (F : ℕ → ℕ → Weight) : Prop :=
+   ∀ a : ℕ, ∀ᶠ k : ℕ in atTop, let H := (2^k : ℕ)
+-    ∀ x : Shell, Site ε H x → |probe H x (F H x.W)| ≤ save H a
+-
+-theorem full_saving [Fintype ι] (hs : SingleBound ε) (hw : WideBound ε)
+-    (hm : MidBound ε) (t : ι → Kind) (ht : Fintype.card ι ≤ 6) :
+-    Good ε (fun H W => clean W (∏ i, fullLeaf H (t i))) := by
++    ∀ x : Shell, Site ε H x → P H x → |probe H x (F H x.W)| ≤ save H a
++
++theorem full_saving [Fintype ι] (hs : SingleBound ε P) (hw : WideBound ε P)
++    (hm : MidBound ε P) (t : ι → Kind) (ht : Fintype.card ι ≤ 6) :
++    Good ε P (fun H W => clean W (∏ i, fullLeaf H (t i))) := by
+   intro a
+   filter_upwards [hs (a+1), hw (a+1), hm (a+1), logs.eventually_ge_atTop 1,
+     logs.eventually_ge_atTop ((univ : Finset (ι → Fin 3)).card:ℝ), dyadic.eventually r6_large]
+-    with k h₁ h₂ h₃ hl hu hh H x h
++    with k h₁ h₂ h₃ hl hu hh H x h hP
+   have : R6Large H := hh
+-  have hc : Cases H x (a+1) := ⟨h₃ x h, h₂ x h, h₁ x h⟩
++  have hc : Cases H x (a+1) := ⟨h₃ x h hP, h₂ x h hP, h₁ x h hP⟩
+   rw [assemble]
+   refine sum_save _ _ (zero_lt_one.trans_le hl) (b:=1) (by rw [pow_one]; exact hu) ?_
+   intro y _
+@@ -224,29 +227,29 @@
+ 
+ variable {F G : ℕ → ℕ → Weight}
+ 
+-lemma Good.add (h : Good ε F) (h' : Good ε G) : Good ε (fun H W => F H W + G H W) := by
+-  intro a
+-  filter_upwards [h (a+1), h' (a+1), logs.eventually_ge_atTop 2] with k hf hg hl H x hx
++lemma Good.add (h : Good ε P F) (h' : Good ε P G) : Good ε P (fun H W => F H W + G H W) := by
++  intro a
++  filter_upwards [h (a+1), h' (a+1), logs.eventually_ge_atTop 2] with k hf hg hl H x hx hP
+   rw [probe_add]
+-  exact (abs_add_le ..).trans ((add_le_add (hf x hx) (hg x hx)).trans (save_join hl a))
+-
+-lemma Good.sub (h : Good ε F) (h' : Good ε G) : Good ε (fun H W => F H W - G H W) := by
+-  intro a
+-  filter_upwards [h (a+1), h' (a+1), logs.eventually_ge_atTop 2] with k hf hg hl H x hx
++  exact (abs_add_le ..).trans ((add_le_add (hf x hx hP) (hg x hx hP)).trans (save_join hl a))
++
++lemma Good.sub (h : Good ε P F) (h' : Good ε P G) : Good ε P (fun H W => F H W - G H W) := by
++  intro a
++  filter_upwards [h (a+1), h' (a+1), logs.eventually_ge_atTop 2] with k hf hg hl H x hx hP
+   rw [probe_sub]
+-  exact (abs_sub ..).trans ((add_le_add (hf x hx) (hg x hx)).trans (save_join hl a))
++  exact (abs_sub ..).trans ((add_le_add (hf x hx hP) (hg x hx hP)).trans (save_join hl a))
+ 
+ lemma good_triples {X Y Z : ℕ → Weight}
+-    (h₂ : Good ε (fun H W => clean W (X H)))
+-    (h₄ : Good ε (fun H W => clean W (Y H)))
+-    (h₆ : Good ε (fun H W => clean W (Z H))) :
+-    Good ε (fun H W => clean W (triple (X H) - triple (Y H) + Z H)) := by
++    (h₂ : Good ε P (fun H W => clean W (X H)))
++    (h₄ : Good ε P (fun H W => clean W (Y H)))
++    (h₆ : Good ε P (fun H W => clean W (Z H))) :
++    Good ε P (fun H W => clean W (triple (X H) - triple (Y H) + Z H)) := by
+   unfold clean at h₂ h₄ h₆ ⊢
+   simp only [triple, keep_add, keep_sub]
+   exact Good.add (Good.sub (Good.add (Good.add h₂ h₂) h₂) (Good.add (Good.add h₄ h₄) h₄)) h₆
+ 
+-lemma cubic_saving (hs : SingleBound ε) (hw : WideBound ε) (hm : MidBound ε) :
+-    Good ε (fun H W => clean W (cubic (high H))) := by
++lemma cubic_saving (hs : SingleBound ε P) (hw : WideBound ε P) (hm : MidBound ε P) :
++    Good ε P (fun H W => clean W (cubic (high H))) := by
+   have h₂ := full_saving hs hw hm shapeTwo (by simp)
+   have h₄ := full_saving hs hw hm shapeFour (by simp)
+   have h₆ := full_saving hs hw hm shapeSix (by simp)
+@@ -258,16 +261,16 @@
+ end HB
+ 
+ /-- The single, paired and middle estimates suffice for the prime-power shell. -/
+-theorem shell_of_cases {ε : ℝ} (hs : SingleBound ε) (hw : WideBound ε)
+-    (hm : MidBound ε) : ShellBound ε := by
+-  intro a
+-  filter_upwards [HB.cubic_saving hs hw hm a, dyadic.eventually r6_large] with k hc hh H x h
++theorem shell_of_cases {ε : ℝ} (hs : SingleBound ε P) (hw : WideBound ε P)
++    (hm : MidBound ε P) : ShellBound ε P := by
++  intro a
++  filter_upwards [HB.cubic_saving hs hw hm a, dyadic.eventually r6_large] with k hc hh H x h hP
+   have : R6Large H := hh
+   have he : probe H x (clean x.W vonMangoldt) = probe H x (clean x.W (cubic (high H))) := by
+     refine probe_on fun n hn => ?_
+     rw [clean_apply, clean_apply, HB.cubic_here (mem_Ioc.mp hn).2]
+   rw [he]
+-  exact hc x h
++  exact hc x h hP
+ 
+ end MR
+ end

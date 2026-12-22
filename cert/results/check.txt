@@ -1,0 +1,10 @@
+A_sum_1e-30 227060985479658604539304170530
+B_sum_1e-16 507910193189410
+rows 104 directions 65 mask_minimum_slack_in_billionths 9791
+A_multiplier_upper_1e-9 1901645081
+B_multiplier_upper_1e-9 64378441
+first_last_radii 269393/1000000 549127/1000000
+B_allowance 64410579/1000000000
+lower_margin 8323/12500000
+ordered_count_factor_before_exclusions 480249/312500000000
+finite_checks_passed

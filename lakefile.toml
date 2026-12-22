@@ -1,0 +1,39 @@
+name = "linnikK3"
+defaultTargets = ["LinnikGoldbach"]
+
+# Lean 4.36.0. Only Mathlib and its transitive dependencies are fetched by Lake.
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "fc4f59e577feb1a4956671bc04ac18aaaf8cd842"
+
+[[lean_lib]]
+name = "Orders"
+srcDir = "vendor"
+roots = ["Conjectures.Orders"]
+globs = ["Conjectures.Orders.+"]
+
+[[lean_lib]]
+name = "Upstream"
+srcDir = "vendor"
+globs = [
+  "Conjectures.Goldbach.+",
+  "Conjectures.Cuts.+",
+  "Conjectures.SieveParity.+"
+]
+
+[[lean_lib]]
+name = "LinnikGoldbach"
+roots = ["LinnikGoldbach", "Statement", "Audit"]
+globs = ["LinnikGoldbach", "Statement", "Audit", "K3.+"]
+
+[lean_lib.leanOptions]
+autoImplicit = false
+
+[[lean_lib]]
+name = "AnalyticNumberTheory"
+srcDir = "vendor"
+globs = ["AnalyticNumberTheory.+"]
+
+[lean_lib.leanOptions]
+autoImplicit = false
