@@ -1,7 +1,7 @@
 # Two primes and three powers of two
 
 This repository contains the Lean 4 formalization and numerical verification
-scripts accompanying the paper *Two primes and three powers of two*.
+scripts accompanying the paper *[Two primes and three powers of two](https://hexagonmath.org/2612.06076v2)*.
 
 - [Statement.lean](Statement.lean) states the main result (`Paper.TheoremOne`) using only Mathlib.
 - [LinnikGoldbach.lean](LinnikGoldbach.lean) proves it as `Paper.theorem_one`.
